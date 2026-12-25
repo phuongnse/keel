@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "checks": [
+    {
+      "name": "test",
+      "run": "python3 -m unittest discover -s tests -t .",
+      "timeout_minutes": 15
+    },
+    {
+      "name": "lint",
+      "run": "scripts/lint.sh",
+      "timeout_minutes": 10
+    }
+  ],
+  "profiles": {
+    "standard": {
+      "when": "Only work that changes documents, tests or the wording of what people read, or that repeats a pattern this repository already has. A mistake in it could not affect what gets merged, what a job may do, or the state of an item.",
+      "stages": {
+        "implement": {
+          "model": "claude-haiku-5-5"
+        },
+        "fix": {
+          "model": "claude-sonnet-5-6"
+        }
+      }
+    },
+    "hard": {
+      "when": "Everything that is not standard. When unsure, choose hard.",
+      "stages": {
+        "implement": {
+          "model": "claude-sonnet-5-6"
+        }
+      }
+    }
+  },
+  "default_profile": "hard",
+  "accept": {
+    "auto": true
+  },
+  "protected_paths": [
+    "tests/fakes.py",
+    "tests/test_docs.py",
+    "tests/test_gate.py",
+    "tests/test_platform.py",
+    "tests/test_rules.py",
+    "tests/test_security.py",
+    "pyproject.toml",
+    "scripts/lint.sh"
+  ],
+  "notify": [
+    "phuongnse"
+  ],
+  "github_app": {
+    "slug": "keel-engine"
+  }
+}

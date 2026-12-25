@@ -1,0 +1,133 @@
+name: Keel Pipeline (agent or review)
+
+on:
+  workflow_call:
+    inputs:
+      keel_repository:
+        required: true
+        type: string
+      keel_ref:
+        required: true
+        type: string
+      stage:
+        required: true
+        type: string
+      branch:
+        required: false
+        type: string
+        default: ""
+      issue:
+        required: true
+        type: string
+      note:
+        required: false
+        type: string
+        default: ""
+      agent_env_names:
+        required: true
+        type: string
+    secrets:
+      AGENT_SECRET_1:
+        required: false
+      AGENT_SECRET_2:
+        required: false
+      AGENT_SECRET_3:
+        required: false
+      AGENT_SECRET_4:
+        required: false
+      AGENT_SECRET_5:
+        required: false
+      AGENT_SECRET_6:
+        required: false
+      AGENT_SECRET_7:
+        required: false
+      AGENT_SECRET_8:
+        required: false
+
+# Read-only: agent jobs NEVER hold a write token or App private key.
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  run: # GitHub shows this until the job starts, and its name from then on
+    name: ${{ inputs.stage }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350 # the stage's and the setup's own time-outs end it earlier
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: repo
+          # A change starts from the work so far and may merge the base branch.
+          fetch-depth: ${{ contains(fromJSON('["implement","fix"]'), inputs.stage) && '0' || '1' }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.keel_repository }}
+          ref: ${{ inputs.keel_ref }}
+          path: .keel-tool
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: inputs.stage == 'review'
+        continue-on-error: true
+        with:
+          pattern: keel-checks-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/keel-checks
+      - name: Fetch prompt context (read-only token, no agent secrets)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          KEEL_NOTE: ${{ inputs.note }}
+        run: |
+          python3 .keel-tool/cli/keel context \
+            --issue "${{ inputs.issue }}" \
+            --stage "${{ inputs.stage }}" \
+            --workdir repo \
+            --note="$KEEL_NOTE" \
+            --checks="${{ inputs.stage == 'review' && format('{0}/keel-checks', runner.temp) || '' }}" \
+            --out "$RUNNER_TEMP/context.json"
+      - uses: ./.keel-tool/cache # restores only: these jobs run code that an agent wrote
+        if: contains(fromJSON('["implement","fix"]'), inputs.stage)
+        with:
+          workdir: repo
+      - name: Install agent runtime
+        run: |
+          python3 .keel-tool/cli/keel install-runtime \
+            --stage "${{ inputs.stage }}" \
+            --workdir repo
+      - name: Run agent stage (no GitHub token, only configured secret slots)
+        env:
+          KEEL_BRANCH: ${{ inputs.branch }}
+          KEEL_AGENT_SECRETS: ${{ inputs.agent_env_names }}
+          KEEL_AGENT_SECRET_1: ${{ secrets.AGENT_SECRET_1 }}
+          KEEL_AGENT_SECRET_2: ${{ secrets.AGENT_SECRET_2 }}
+          KEEL_AGENT_SECRET_3: ${{ secrets.AGENT_SECRET_3 }}
+          KEEL_AGENT_SECRET_4: ${{ secrets.AGENT_SECRET_4 }}
+          KEEL_AGENT_SECRET_5: ${{ secrets.AGENT_SECRET_5 }}
+          KEEL_AGENT_SECRET_6: ${{ secrets.AGENT_SECRET_6 }}
+          KEEL_AGENT_SECRET_7: ${{ secrets.AGENT_SECRET_7 }}
+          KEEL_AGENT_SECRET_8: ${{ secrets.AGENT_SECRET_8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keel-out"
+          python3 .keel-tool/cli/keel agent \
+            --stage "${{ inputs.stage }}" \
+            --context "$RUNNER_TEMP/context.json" \
+            --branch="$KEEL_BRANCH" \
+            --base "${{ github.event.repository.default_branch || 'main' }}" \
+            --workdir repo \
+            --out "$RUNNER_TEMP/keel-out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: keel-${{ inputs.stage == 'review' && 'review' || 'agent' }}
+          path: ${{ runner.temp }}/keel-out
+          if-no-files-found: ignore

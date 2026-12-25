@@ -1,0 +1,10 @@
+{
+  "name": "keel",
+  "description": "A minimal workflow engine that carries work from request to accepted change with coding agents.",
+  "version": "0.1.0-alpha.1",
+  "author": {
+    "name": "Phuong Nguyen"
+  },
+  "license": "MIT",
+  "icon": ".claude-plugin/icon.png"
+}

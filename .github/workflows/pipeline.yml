@@ -1,0 +1,325 @@
+name: Keel Pipeline
+
+on:
+  workflow_call:
+    inputs:
+      keel_repository:
+        required: true
+        type: string
+      keel_ref:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+  checks: read
+
+jobs:
+  # Reads only `.keel/config.json` (sparse checkout, never executes repo code, no agent secrets).
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      action: ${{ steps.route.outputs.action }}
+      command: ${{ steps.route.outputs.command }}
+      number: ${{ steps.route.outputs.number }}
+      branch: ${{ steps.route.outputs.branch }}
+      note: ${{ steps.route.outputs.note }}
+      auto: ${{ steps.route.outputs.auto }}
+      proceed: ${{ steps.start.outputs.proceed }}
+      version: ${{ steps.start.outputs.version }}
+      agent_env_names: ${{ steps.route.outputs.agent_env_names }}
+      check_groups: ${{ steps.route.outputs.check_groups }}
+      review_env_names: ${{ steps.route.outputs.review_env_names }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .keel
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.keel_repository }}
+          ref: ${{ inputs.keel_ref }}
+          path: .keel-tool
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - id: route
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 .keel-tool/cli/keel route
+      - id: app
+        if: contains(fromJSON('["run","split"]'), steps.route.outputs.action)
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ secrets.KEEL_APP_ID }}
+          private-key: ${{ secrets.KEEL_APP_PRIVATE_KEY }}
+      - id: start
+        name: Record command start and acknowledge with eyes
+        if: contains(fromJSON('["run","split"]'), steps.route.outputs.action)
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          KEEL_NOTE: ${{ steps.route.outputs.note }}
+          KEEL_BRANCH: ${{ steps.route.outputs.branch }}
+        run: |
+          python3 .keel-tool/cli/keel start \
+            --issue "${{ steps.route.outputs.number }}" \
+            --command "${{ steps.route.outputs.command }}" \
+            --note="$KEEL_NOTE" \
+            --branch="$KEEL_BRANCH" \
+            --auto "${{ steps.route.outputs.auto }}" \
+            --comment-id "${{ steps.route.outputs.comment_id }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+  # Read-only: runs agent via isolated secret slots (no write token, no App key).
+  agent:
+    needs: route
+    if: needs.route.outputs.proceed == 'true' && needs.route.outputs.command != 'review'
+    uses: ./.github/workflows/pipeline-agent.yml
+    with:
+      keel_repository: ${{ inputs.keel_repository }}
+      keel_ref: ${{ inputs.keel_ref }}
+      stage: ${{ needs.route.outputs.command == 'go' && 'implement' || needs.route.outputs.command }}
+      branch: ${{ needs.route.outputs.branch }}
+      issue: ${{ needs.route.outputs.number }}
+      note: ${{ needs.route.outputs.note }}
+      agent_env_names: ${{ needs.route.outputs.agent_env_names }}
+    # Read off the runner so only declared secrets reach the agent job.
+    secrets:
+      AGENT_SECRET_1: ${{ secrets[fromJSON(needs.route.outputs.agent_env_names)[0]] }}
+      AGENT_SECRET_2: ${{ secrets[fromJSON(needs.route.outputs.agent_env_names)[1]] }}
+      AGENT_SECRET_3: ${{ secrets[fromJSON(needs.route.outputs.agent_env_names)[2]] }}
+      AGENT_SECRET_4: ${{ secrets[fromJSON(needs.route.outputs.agent_env_names)[3]] }}
+      AGENT_SECRET_5: ${{ secrets[fromJSON(needs.route.outputs.agent_env_names)[4]] }}
+      AGENT_SECRET_6: ${{ secrets[fromJSON(needs.route.outputs.agent_env_names)[5]] }}
+      AGENT_SECRET_7: ${{ secrets[fromJSON(needs.route.outputs.agent_env_names)[6]] }}
+      AGENT_SECRET_8: ${{ secrets[fromJSON(needs.route.outputs.agent_env_names)[7]] }}
+
+  # Writing job: applies patch, checks protected paths, commits/pushes (never executes repo code).
+  publish:
+    needs: [route, agent]
+    if: always() && needs.route.outputs.proceed == 'true' && needs.route.outputs.command != 'review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      proceed: ${{ steps.publish.outputs.proceed }}
+      version: ${{ steps.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.keel_repository }}
+          ref: ${{ inputs.keel_ref }}
+          path: .keel-tool
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: keel-agent
+          path: ${{ runner.temp }}/keel-agent
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ secrets.KEEL_APP_ID }}
+          private-key: ${{ secrets.KEEL_APP_PRIVATE_KEY }}
+      - name: Publish result
+        id: publish
+        env:
+          KEEL_BRANCH: ${{ needs.route.outputs.branch }}
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 .keel-tool/cli/keel publish \
+            --issue "${{ needs.route.outputs.number }}" \
+            --result "$RUNNER_TEMP/keel-agent/result.json" \
+            --patch "$RUNNER_TEMP/keel-agent/patch.diff" \
+            --workdir repo \
+            --branch="$KEEL_BRANCH" \
+            --base "${{ github.event.repository.default_branch || 'main' }}" \
+            --ref "${{ github.event.repository.default_branch || 'main' }}" \
+            --push
+
+  # Read-only: executes repository setup & checks (no write token, no App key, no secrets).
+  verify:
+    needs: [route, publish]
+    if: >-
+      !cancelled() && needs.route.outputs.proceed == 'true' &&
+      (needs.route.outputs.command == 'review' || needs.publish.outputs.proceed == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350 # each check's own time-out ends it earlier
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.route.outputs.check_groups) }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: repo
+          # One commit for the whole round, whoever pushes meanwhile.
+          ref: ${{ needs.publish.outputs.version || needs.route.outputs.version }}
+          fetch-depth: 0 # `unaffected_by` needs what changed since the base branch
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.keel_repository }}
+          ref: ${{ inputs.keel_ref }}
+          path: .keel-tool
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: ./.keel-tool/cache # restores only: these jobs run code that an agent wrote
+        with:
+          workdir: repo
+      - name: Verify checks
+        run: |
+          mkdir -p "$RUNNER_TEMP/keel-checks"
+          python3 .keel-tool/cli/keel verify \
+            --workdir repo \
+            --group "${{ matrix.group }}" \
+            --base "${{ github.event.repository.default_branch || 'main' }}" \
+            --out "$RUNNER_TEMP/keel-checks"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: keel-checks-${{ matrix.group }}
+          path: ${{ runner.temp }}/keel-checks
+          if-no-files-found: ignore
+
+  # Read-only: thin independent review via isolated secret slots (no write token, no App key).
+  review:
+    name: agent # GitHub adds the stage, as in `agent / plan`
+    needs: [route, verify]
+    if: >-
+      !cancelled() && needs.route.outputs.proceed == 'true' &&
+      (needs.route.outputs.command == 'review' || (needs.route.outputs.command != 'plan' && needs.verify.result == 'success'))
+    uses: ./.github/workflows/pipeline-agent.yml
+    with:
+      stage: review
+      keel_repository: ${{ inputs.keel_repository }}
+      keel_ref: ${{ inputs.keel_ref }}
+      issue: ${{ needs.route.outputs.number }}
+      agent_env_names: ${{ needs.route.outputs.review_env_names }}
+    # Read off the runner so only declared secrets reach the review job.
+    secrets:
+      AGENT_SECRET_1: ${{ secrets[fromJSON(needs.route.outputs.review_env_names)[0]] }}
+      AGENT_SECRET_2: ${{ secrets[fromJSON(needs.route.outputs.review_env_names)[1]] }}
+      AGENT_SECRET_3: ${{ secrets[fromJSON(needs.route.outputs.review_env_names)[2]] }}
+      AGENT_SECRET_4: ${{ secrets[fromJSON(needs.route.outputs.review_env_names)[3]] }}
+      AGENT_SECRET_5: ${{ secrets[fromJSON(needs.route.outputs.review_env_names)[4]] }}
+      AGENT_SECRET_6: ${{ secrets[fromJSON(needs.route.outputs.review_env_names)[5]] }}
+      AGENT_SECRET_7: ${{ secrets[fromJSON(needs.route.outputs.review_env_names)[6]] }}
+      AGENT_SECRET_8: ${{ secrets[fromJSON(needs.route.outputs.review_env_names)[7]] }}
+
+  # Writing job: posts review/status, decides next step via pure engine (no repo code, no agent secrets).
+  report:
+    needs: [route, agent, publish, verify, review]
+    if: >-
+      always() && needs.route.outputs.proceed == 'true' &&
+      (needs.route.outputs.command == 'review' || needs.publish.outputs.proceed == 'true' ||
+      needs.agent.result == 'failure' || needs.publish.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .keel
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.keel_repository }}
+          ref: ${{ inputs.keel_ref }}
+          path: .keel-tool
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: keel-checks-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/keel-checks
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: keel-review
+          path: ${{ runner.temp }}/keel-review
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ secrets.KEEL_APP_ID }}
+          private-key: ${{ secrets.KEEL_APP_PRIVATE_KEY }}
+      - name: Report outcome
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          FAILED_JOB: ${{ (needs.agent.result == 'failure' && 'agent') || (needs.publish.result == 'failure' && 'publish') || '' }}
+        run: |
+          python3 .keel-tool/cli/keel report \
+            --issue "${{ needs.route.outputs.number }}" \
+            --checks "$RUNNER_TEMP/keel-checks" \
+            --review "$RUNNER_TEMP/keel-review/result.json" \
+            --ref "${{ github.event.repository.default_branch || 'main' }}" \
+            --failed-job "$FAILED_JOB"
+
+  # Writing job: thin sweep for schedule/push/issues/milestone (no repo code, no agent secrets).
+  maintain:
+    needs: route
+    if: needs.route.outputs.action == 'maintain'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .keel
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.keel_repository }}
+          ref: ${{ inputs.keel_ref }}
+          path: .keel-tool
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ secrets.KEEL_APP_ID }}
+          private-key: ${{ secrets.KEEL_APP_PRIVATE_KEY }}
+      - name: Run thin sweep
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 .keel-tool/cli/keel sweep \
+            --workflow keel.yml \
+            --ref "$GITHUB_REF_NAME"
