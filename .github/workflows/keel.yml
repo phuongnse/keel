@@ -1,0 +1,69 @@
+# Installed by `keel init`. Commands and settings: https://github.com/phuongnse/keel#readme
+name: Keel
+
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [opened, closed, reopened, labeled, unlabeled, milestoned]
+  milestone:
+    types: [closed]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *" # safety net: resume/retry, conflicts, autopilot
+  workflow_dispatch:
+    inputs:
+      command:
+        description: plan, go, fix, review, or sweep
+        required: true
+        type: string
+      number:
+        description: Issue or pull request number (empty for sweep)
+        required: false
+        type: string
+        default: ""
+      note:
+        description: Extra instructions for the agent
+        required: false
+        type: string
+        default: ""
+      auto:
+        description: Set by Keel for automatic dispatches
+        required: false
+        type: string
+        default: "false"
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+  checks: read
+
+jobs:
+  item:
+    if: >-
+      contains(fromJSON('["workflow_dispatch","issues","milestone","push","schedule"]'), github.event_name) ||
+      (github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/keel'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      item: ${{ steps.item.outputs.item }}
+    steps:
+      - id: item
+        uses: phuongnse/keel/item@v0.1.0-alpha.1
+
+  keel:
+    needs: item
+    concurrency:
+      group: keel-${{ (github.event_name == 'issues' || github.event_name == 'milestone') && 'sweep' || needs.item.outputs.item || 'sweep' }}
+    uses: phuongnse/keel/.github/workflows/pipeline.yml@v0.1.0-alpha.1
+    with:
+      keel_repository: phuongnse/keel
+      keel_ref: v0.1.0-alpha.1
+    secrets: inherit

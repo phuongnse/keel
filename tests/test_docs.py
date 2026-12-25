@@ -138,10 +138,7 @@ class CodeSyncedDocsTests(unittest.TestCase):
 
     def test_this_repository_runs_the_workflow_that_init_writes(self):
         template = (ROOT / "keel/templates/workflow.yml").read_text(encoding="utf-8")
-        path = ROOT / ".github/workflows/keel.yml"
-        if not path.exists():
-            self.skipTest("this repository runs Keel only once a version is released")
-        own = path.read_text(encoding="utf-8")
+        own = (ROOT / ".github/workflows/keel.yml").read_text(encoding="utf-8")
         tag = re.search(r"keel_ref: (\S+)", own).group(1)
         self.assertEqual(own, template.replace("__KEEL_REF__", tag))
 
