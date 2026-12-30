@@ -5,11 +5,19 @@
     {
       "name": "test",
       "run": "python3 -m unittest discover -s tests -t .",
+      "systems": ["linux", "macos", "windows"],
       "timeout_minutes": 15
     },
     {
       "name": "lint",
       "run": "scripts/lint.sh",
+      "timeout_minutes": 10
+    },
+    {
+      "name": "image",
+      "run": "docker build --build-arg PYTHON_IMAGE=\"$(python3 -c 'import keel; print(keel.PYTHON_IMAGE)')\" --tag keel-engine . && KEEL_IMAGE=keel-engine python3 -m unittest tests.test_host",
+      "group": "image",
+      "slow": true,
       "timeout_minutes": 10
     }
   ],

@@ -51,8 +51,8 @@ On GitHub a change is a pull request and its version is the head commit. The rul
 | `keel init` & `keel doctor` | `keel/scaffold.py`, `keel/doctor.py`, `keel/templates/` |
 | Pipeline jobs, their permissions and App tokens | `.github/workflows/pipeline.yml`, `.github/workflows/pipeline-agent.yml` |
 | Naming the work item of an event | `item/` |
-| Keel on this repository | `.github/workflows/keel.yml`, `.keel/` |
-| Checks of this repository | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `scripts/`, `tests/` |
+| Keel on this repository, and the list of its checks | `.github/workflows/keel.yml`, `.keel/` |
+| Running those checks on main, CodeQL, lint & tests | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `scripts/`, `tests/` |
 | Releases & packaging | `.github/workflows/release.yml`, `pyproject.toml`, `LICENSE` |
 | Plugin & its skills | `.claude-plugin/`, `skills/` |
 | What Keel is and how to start | `README.md` |
