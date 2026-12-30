@@ -231,18 +231,21 @@ def _plan_done(state: Doc, event: Doc, config: Doc) -> Doc:
 
 def _round_done(state: Doc, event: Doc, config: Doc) -> Doc:
     kept = {key: event.get(key) or state.get(key) for key in ("change", "version")}
-    protected = ""
-    if event.get("protected"):
-        protected = f"Change requires protected paths: {', '.join(event['protected'])}"
+    reason = ""
     if event.get("status") == "blocked":
         reason = event.get("blocker") or "Agent stopped as blocked"
-        if protected:
-            # The blocker names no files, and nothing else of a blocked round reaches a person.
-            # The paths come first, since a host may cut a long reason short.
-            reason = f"{protected}. {reason}"
+    if event.get("protected"):
+        # The blocker names no files, and nothing else of a blocked round reaches a person.
+        # The paths come first, since a host may cut a long reason short. Guidance does not
+        # get past a protected path, so the next step is the change made by hand and a review.
+        named = f"Change requires protected paths: {', '.join(event['protected'])}"
+        step = (
+            "Make the protected change by hand, then {review} on the change that holds it. "
+            "{fix} helps only with instructions that do without the protected paths."
+        )
+        return _ask(state, f"{named}. {reason}" if reason else named, step, **kept)
+    if reason:
         return _ask(state, reason, "Reply with guidance, then {fix} with instructions.", **kept)
-    if protected:
-        return _ask(state, protected, "Apply the protected change by hand.", **kept)
     failure = ""
     if event.get("error"):
         failure = f"The change could not be applied: {event['error']}"
