@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 
 from keel.config import default_config
@@ -313,6 +314,25 @@ class DecideTests(unittest.TestCase):
         shown = format_notification(reason, "", [])
         for text in ("The build settings must change", *event["protected"]):
             self.assertIn(text, shown)
+
+    def test_a_round_that_needs_protected_paths_says_what_comes_next(self):
+        paths = {"protected": [".github/ci.yml"]}
+        cases = (
+            ("blocked with protected paths", {"status": "blocked", "blocker": "Stuck", **paths}),
+            ("protected paths, not blocked", {"status": "done", **paths}),
+        )
+        for name, fields in cases:
+            with self.subTest(name):
+                res = decide(self.at("working"), {"type": "round_done", **fields}, self.cfg)
+                self.assertEqual(res["state"]["state"], "needs_person")
+                step = res["state"]["needsPerson"]["step"]
+                # The review comes first: the change made by hand is what it checks.
+                self.assertEqual(re.findall(r"\{(\w+)\}", step), ["review", "fix"])
+        blocked = {"type": "round_done", "status": "blocked", "blocker": "Need API key"}
+        res = decide(self.at("working"), blocked, self.cfg)
+        self.assertEqual(res["state"]["state"], "needs_person")
+        step = res["state"]["needsPerson"]["step"]
+        self.assertEqual(re.findall(r"\{(\w+)\}", step), ["fix"])
 
     def test_transient_and_usage_limit_schedule_waits(self):
         res_t = decide(
