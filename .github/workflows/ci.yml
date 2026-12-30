@@ -1,5 +1,3 @@
-# What a pull request has to pass is in .keel/config.json. This runs the same on main, where changes
-# that passed one by one come together.
 name: CI
 
 on:
