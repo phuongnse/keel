@@ -36,8 +36,6 @@ class CodeSyncedDocsTests(unittest.TestCase):
             text = wf.read_text(encoding="utf-8")
             with self.subTest(workflow=wf.name):
                 for runner in re.findall(r"runs-on:\s*([^#\n]+)", text):
-                    if wf.name == "ci.yml" and runner.strip() == "${{ matrix.os }}":
-                        continue  # test_ci_covers_every_system checks the matrix
                     if (
                         wf.name in ("pipeline.yml", "checks.yml")
                         and runner.strip() == "${{ matrix.runner }}"
@@ -47,12 +45,11 @@ class CodeSyncedDocsTests(unittest.TestCase):
                 for pyver in re.findall(r'python-version:\s*"([^"]+)"', text):
                     self.assertEqual(pyver, expected_python)
 
-    def test_ci_covers_every_system(self):
-        text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        systems = re.search(r"os: \[([^\]]+)\]", text).group(1).split(", ")
-        self.assertEqual({s.split("-")[0] for s in systems}, {"ubuntu", "macos", "windows"})
-        self.assertEqual(set(keel.RUNNERS), {"linux", "macos", "windows"})
-        self.assertEqual(sorted(keel.RUNNERS.values()), sorted(systems))
+    def test_the_tests_run_on_every_system(self):
+        config = json.loads((ROOT / ".keel" / "config.json").read_text(encoding="utf-8"))
+        systems = next(check["systems"] for check in config["checks"] if check["name"] == "test")
+        self.assertEqual(set(systems), {"linux", "macos", "windows"})
+        self.assertEqual(set(keel.RUNNERS), set(systems))
         self.assertEqual(keel.RUNNERS["linux"], keel.RUNNER)
 
     def test_release_workflow_marks_alpha_and_rc_as_prerelease(self):
