@@ -15,7 +15,15 @@ from .engine.next import parse_iso
 from .github import GitHub, GitHubError, app_login
 from .gitutil import git, names
 from .globs import find_protected, unaffected
-from .program import call_engine, failure_event, protected_needs, state_checks, verify_event
+from .program import (
+    call_engine,
+    failure_event,
+    format_mechanisms,
+    format_problem,
+    protected_needs,
+    state_checks,
+    verify_event,
+)
 from .publish import apply_and_commit, push_branch
 from .redact import Redactor
 from .state import (
@@ -377,15 +385,6 @@ def _details(paragraphs: list[str]) -> list[str]:
     return ["", "<details><summary>Details</summary>", "", text, "", "</details>"]
 
 
-def _problem(number: int, problem: str, **answers: str) -> str:
-    """A problem in the details of a plan or review, with what is said about it."""
-    lines = [f"**Problem {number}:** {problem}", ""]
-    for label, text in answers.items():
-        inside = text.replace("\n", "\n  ")  # so that all of it stays in its list item
-        lines.append(f"- **{label.capitalize().replace('_', ' ')}:** {inside}")
-    return "\n".join(lines)
-
-
 def format_plan_comment(plan: dict[str, Any], cfg: dict[str, Any], by: str = "") -> str:
     """Render a plan comment safely (markers neutralized). `by` says which models wrote it."""
     p = inert_markers(plan)
@@ -422,10 +421,7 @@ def format_plan_comment(plan: dict[str, Any], cfg: dict[str, Any], by: str = "")
     new = [f"- {m['problem']}" for m in mechanisms if needs_consent(m)]
     if new:
         lines.extend(["", "**Gaps to fill:**", *new])
-    details = [
-        _problem(number, m["problem"], now=m["today"], **{m["action"]: m["how"]})
-        for number, m in enumerate(mechanisms, 1)
-    ]
+    details = format_mechanisms(mechanisms)
     if p.get("implementation_notes"):
         details.extend(["**Steps:**", *p["implementation_notes"]])
     lines.extend(_details(details))
@@ -465,7 +461,7 @@ def format_review_comment(
             details.append(f"**Finding {number}:** {body}\n\n**In:** `{place}`")
     for number, m in enumerate(review.get("mechanisms") or [], 1):
         solved_by = redactor(m["solved_by"])
-        details.append(_problem(number, redactor(m["problem"]), solved_by=solved_by))
+        details.append(format_problem(number, redactor(m["problem"]), solved_by=solved_by))
     lines.extend(_details(details))
     return clip("\n".join(lines), LIMIT_COMMENT)
 

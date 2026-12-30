@@ -264,6 +264,23 @@ class LocalTests(unittest.TestCase):
         self.assertEqual(self.host().told()["state"], "closed")
         self.assertEqual(self.give("plan", title="Another")["state"], "planning")
 
+    def test_the_handover_says_what_was_decided_and_shows_each_problem_of_the_plan(self):
+        self.settings(accept={"gate": "github"})
+        improved = {**PLAN["mechanisms"][0], "problem": "Saying", "today": "app.txt"}
+        improved.update(action="improve", how="first line\nsecond line")
+        self.give("plan", title="Change it")
+        self.hand_in({**PLAN, "mechanisms": [PLAN["mechanisms"][0], improved]})
+        self.give("go", "Both were agreed.")
+        self.write("app.txt", "new\n")
+        self.hand_in(DONE)
+        self.check()
+        text = self.host().hand_over()
+        self.assertIn("## Decided\n\n- Both were agreed.\n\n", text)
+        first = "**Problem 1:** Adding\n\n- **Now:** none\n- **New:** h"
+        second = "**Problem 2:** Saying\n\n- **Now:** app.txt\n"
+        second += "- **Improve:** first line\n  second line"
+        self.assertIn(f"\n\n{first}\n\n{second}", text)
+
     def test_a_person_can_have_an_early_review_before_the_gate(self):
         self.settings(accept={"gate": "github"})
         self.changed()

@@ -13,13 +13,13 @@ On a machine that is new to this repository, such as after a fresh clone, run `k
 2. **During:** `go` only after the person said yes to this plan. When the work needs something that the plan does not have, hand in a result that is `blocked` instead of adding it.
 3. **After:** `check` runs the project's checks and a reviewer that knows nothing of this session. It may take long, so run it in the background. Never judge your own change in its place, and never edit the item in `.git`.
 
-Where the project has a gate (`accept.gate`), the full checks and the review are the gate's: here `check` runs only the quick checks. Then the person commits, and `handover` ends the item here and prints the request and the plan. Put that text, as it is, where the gate reads it, and leave the change to the gate from then on. `check --review` gives an early review when the person wants one, but counts for nothing at the gate.
+Where the project has a gate (`accept.gate`), the full checks and the review are the gate's: here `check` runs only the quick checks. Then the person commits, and `handover` ends the item here and prints the request, what was decided and the plan. Put that text, as it is, where the gate reads it, and leave the change to the gate from then on. `check --review` gives an early review when the person wants one, but counts for nothing at the gate.
 
 When an answer names `notCheckedHere`, those checks need another system than this machine has. Tell the person, since nothing here has run them.
 
 For work that is already there, start with `review --title "<outcome>" --request "<what it is for>"`, with `--base <commit>` when some of it is committed.
 
-`go`, `fix`, `review` and `split` are the person's commands: give them only when the person chose them, with what they said as the note. `status` says again where the item stands, and `close` gives it up. Whenever an answer has `onlyThePersonMayChange`, name those files to them. At `ready`, tell the person, who decides on the commit.
+`go`, `fix`, `review` and `split` are the person's commands: give them only when the person chose them. As the note, write the decision in one or two sentences for whoever reads the change at the gate: what was agreed, with the person's yes or no and what is to be done, and which protected files it covers. No quotes and no log. `status` says again where the item stands, and `close` gives it up. Whenever an answer has `onlyThePersonMayChange`, name those files to them. At `ready`, tell the person, who decides on the commit.
 
 How much planning a change needs is the person's to say: for a small one they may give `go --title "<outcome>" --request "<...>"` at once. The checks and the review are never left out, and it is never you who calls a change small.
 
