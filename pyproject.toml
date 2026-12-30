@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "keel"
+version = "0.1.0-alpha.1"
+description = "A minimal workflow engine that carries work from request to accepted change with coding agents."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+keel = "keel.cli:main"
+keel-engine = "keel.engine.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["keel*"]
+
+[tool.setuptools.package-data]
+keel = [
+    "engine/prompts/*.md",
+    "templates/*",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+# S602, S605: shell commands go through keel/shell.py.
+select = ["E", "F", "I", "B", "UP", "S602", "S605"]

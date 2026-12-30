@@ -1,0 +1,14 @@
+{
+  "name": "keel",
+  "owner": {
+    "name": "Phuong Nguyen"
+  },
+  "description": "A minimal workflow engine that carries work from request to accepted change with coding agents.",
+  "plugins": [
+    {
+      "name": "keel",
+      "source": "./",
+      "description": "A minimal workflow engine that carries work from request to accepted change with coding agents."
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+# The policy is in AGENTS.md, under Release & Versioning.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  IMAGE: ghcr.io/phuongnse/keel-engine
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.image.outputs.id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Verify tag matches keel.__version__ and SemVer policy
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          import keel
+          tag = os.environ["TAG"]
+          if not re.match(r"^v\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?$", tag):
+              sys.exit(f"Invalid release tag format: {tag}")
+          version = tag[1:]
+          if version != keel.__version__:
+              sys.exit(f"Tag {tag} does not match keel.__version__ ({keel.__version__})")
+          PY
+      - name: Build the engine image
+        id: image
+        run: |
+          base=$(python -c 'import keel; print(keel.PYTHON_IMAGE)')
+          docker build --build-arg PYTHON_IMAGE="$base" --tag keel-engine .
+          echo "id=$(docker image inspect --format '{{.Id}}' keel-engine)" >> "$GITHUB_OUTPUT"
+      - name: Run tests, on the image too
+        env:
+          KEEL_IMAGE: keel-engine
+        run: python3 -m unittest discover -s tests -t .
+      - run: docker save --output keel-engine.tar keel-engine
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: keel-engine
+          path: keel-engine.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: keel-engine
+      - name: Publish the image that was tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          TAG: ${{ github.ref_name }}
+          TESTED: ${{ needs.check.outputs.image }}
+        run: |
+          docker load --input keel-engine.tar
+          loaded=$(docker image inspect --format '{{.Id}}' keel-engine)
+          if [[ -z "$TESTED" || "$loaded" != "$TESTED" ]]; then
+            echo "::error::The image $loaded is not the tested one, $TESTED"
+            exit 1
+          fi
+          docker login ghcr.io --username "$ACTOR" --password-stdin <<< "$GH_TOKEN"
+          version="$IMAGE:${TAG#v}"
+          if found=$(docker manifest inspect "$version" 2>&1); then
+            echo "::error::$version is published already, and a version is never replaced"
+            exit 1
+          elif [[ "$found" != *"manifest unknown"* ]]; then
+            echo "::error::Cannot tell whether $version is published: $found"
+            exit 1
+          fi
+          docker tag keel-engine "$version"
+          docker push "$version"
+
+  release:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ "$TAG" == *-* ]]; then
+            gh release create "$TAG" --verify-tag --prerelease --generate-notes --latest=false
+          else
+            gh release create "$TAG" --verify-tag --generate-notes --latest
+          fi
