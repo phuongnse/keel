@@ -34,6 +34,7 @@ from .program import (
     call_engine,
     format_checks,
     format_findings,
+    format_mechanisms,
     protected_needs,
     spell,
     verify_event,
@@ -273,12 +274,11 @@ class LocalHost:
         self._step({"type": "closed"})
         lines = [f"# {self.item['title']}", self.item["request"]]
         if self.item["said"]:
-            lines += ["## Said on the way", *(f"- {note}" for note in self.item["said"])]
+            lines += ["## Decided", *(f"- {note}" for note in self.item["said"])]
         plan = state["plan"]
         if plan:
             lines += ["## Plan", plan["summary"], *(f"- {change}" for change in plan["changes"])]
-            for m in plan["mechanisms"]:
-                lines.append(f"- **{m['problem']}** Now: {m['today']} {m['action']}: {m['how']}")
+            lines += format_mechanisms(plan["mechanisms"])
             if plan["assumptions"]:
                 lines += ["## Assumptions", *(f"- {text}" for text in plan["assumptions"])]
         return Redactor()("\n\n".join(line for line in lines if line))

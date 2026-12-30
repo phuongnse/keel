@@ -1,5 +1,6 @@
-"""Everything between a host of this package and the engine: the texts of a prompt, the events
-of a round, and the engine as an isolated subprocess with no secrets or tokens in its env.
+"""Everything between a host of this package and the engine: the texts of a prompt, those of a
+plan that people read, the events of a round, and the engine as an isolated subprocess with no
+secrets or tokens in its env.
 
 Every host uses these, so nothing here knows one.
 """
@@ -92,6 +93,23 @@ def format_findings(findings: list[dict[str, Any]], past: list[dict[str, Any]] =
     for number, f in enumerate(past, len(findings) + 1):
         lines.append(f"{number}. (settled in an earlier round) `{f['location']}`: {f['title']}")
     return "\n".join(lines)
+
+
+def format_problem(number: int, problem: str, **answers: str) -> str:
+    """A problem in the details of a plan or review, with what is said about it."""
+    lines = [f"**Problem {number}:** {problem}", ""]
+    for label, text in answers.items():
+        inside = text.replace("\n", "\n  ")  # so that all of it stays in its list item
+        lines.append(f"- **{label.capitalize().replace('_', ' ')}:** {inside}")
+    return "\n".join(lines)
+
+
+def format_mechanisms(mechanisms: list[dict[str, Any]]) -> list[str]:
+    """Each problem of a plan, with what solves it today and what the plan does about that."""
+    return [
+        format_problem(number, m["problem"], now=m["today"], **{m["action"]: m["how"]})
+        for number, m in enumerate(mechanisms, 1)
+    ]
 
 
 def state_checks(payload: dict[str, Any]) -> list[dict[str, Any]]:
