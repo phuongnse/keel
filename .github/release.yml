@@ -1,4 +1,4 @@
-# GitHub reads this for the notes of a release. A pull request has the labels of its issue.
+# GitHub reads this for the notes of a release. Who labels a pull request: AGENTS.md, under Release & Versioning.
 changelog:
   categories:
     - title: What you have to change

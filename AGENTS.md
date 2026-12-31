@@ -80,5 +80,5 @@ A release goes in this order, a prerelease too:
 1. **Version:** a pull request of its own moves `__version__`, the two files that repeat it, and the examples in the documents. No other pull request touches it.
 2. **Sandbox:** `python3 scripts/sandbox.py <commit>` passes on the merged commit. When it does not, the correction is a new commit, which is tried again.
 3. **Tag:** the owner decides on every tag, `v` and the version, on that very commit. The rest happens by itself: tests, the image and the notes.
-4. **Notes:** read them. They come from the titles and labels of the pull requests. `breaking` stands for what somebody who uses Keel has to change, and that pull request says how.
+4. **Notes:** read them, and correct what is in the wrong part. They come from the titles and labels of the pull requests. One that Keel opens has the labels of its issue; whoever opens one by hand labels it. `breaking` stands for what somebody who uses Keel has to change, and that pull request says how.
 5. **Pins:** this repository moves to the version, in `keel_ref` and in `keel` of its settings, in a pull request after the tag. Production repositories pin regular releases.
