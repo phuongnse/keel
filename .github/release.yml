@@ -1,0 +1,11 @@
+# GitHub reads this for the notes of a release. A pull request has the labels of its issue.
+changelog:
+  categories:
+    - title: What you have to change
+      labels: [breaking]
+    - title: New
+      labels: [enhancement]
+    - title: Fixed
+      labels: [bug]
+    - title: Everything else
+      labels: ["*"]

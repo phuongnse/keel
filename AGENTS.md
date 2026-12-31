@@ -53,7 +53,7 @@ On GitHub a change is a pull request and its version is the head commit. The rul
 | Naming the work item of an event | `item/` |
 | Keel on this repository, and the list of its checks | `.github/workflows/keel.yml`, `.keel/` |
 | Running those checks on main, CodeQL, lint & tests | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `scripts/`, `tests/` |
-| Releases & packaging | `.github/workflows/release.yml`, `pyproject.toml`, `LICENSE` |
+| Releases & packaging | `.github/workflows/release.yml`, `.github/release.yml`, `pyproject.toml`, `LICENSE` |
 | Plugin & its skills | `.claude-plugin/`, `skills/` |
 | What Keel is and how to start | `README.md` |
 | Settings that people change, and what for | `docs/` |
@@ -73,8 +73,12 @@ They hold wherever Keel runs, so they name no host. A new problem breaks one of 
 
 ## Release & Versioning
 
-- Do not bump `__version__` in regular PRs.
-- Follow SemVer: `0.1.0-alpha.N` → `0.1.0-rc.N` → `0.1.0` (`1.0.0` when the public contract freezes). Until then the state schema is edited in place.
-- Only a commit on which `python3 scripts/sandbox.py <commit>` passes gets a tag, a prerelease too. The owner decides on every tag.
-- A promise that only GitHub or an agent can break gets a scenario in `scripts/sandbox.py`.
-- This repository moves to a version, in `keel_ref` and in `keel` of its settings, in a pull request after its tag. Production repositories pin regular releases.
+Versions follow SemVer: `0.1.0-alpha.N` → `0.1.0-rc.N` → `0.1.0` (`1.0.0` when the public contract freezes). Until then the state schema is edited in place. A promise that only GitHub or an agent can break gets a scenario in `scripts/sandbox.py`.
+
+A release goes in this order, a prerelease too:
+
+1. **Version:** a pull request of its own moves `__version__`, the two files that repeat it, and the examples in the documents. No other pull request touches it.
+2. **Sandbox:** `python3 scripts/sandbox.py <commit>` passes on the merged commit. When it does not, the correction is a new commit, which is tried again.
+3. **Tag:** the owner decides on every tag, `v` and the version, on that very commit. The rest happens by itself: tests, the image and the notes.
+4. **Notes:** read them. They come from the titles and labels of the pull requests. `breaking` stands for what somebody who uses Keel has to change, and that pull request says how.
+5. **Pins:** this repository moves to the version, in `keel_ref` and in `keel` of its settings, in a pull request after the tag. Production repositories pin regular releases.
