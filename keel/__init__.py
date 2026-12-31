@@ -1,6 +1,6 @@
 """Keel: a minimal workflow engine from request to accepted change with coding agents."""
 
-__version__ = "0.1.0-alpha.2"
+__version__ = "0.1.0-alpha.3"
 
 # Single source of truth for every pin Keel installs.
 PYTHON = (3, 12)

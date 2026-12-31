@@ -187,7 +187,7 @@ Run `keel doctor` there. It lists what is missing.
 To have it name the programs that your project needs, and to have everybody use the same version of Keel, add:
 
 ```json
-"keel": "0.1.0-alpha.2",
+"keel": "0.1.0-alpha.3",
 "tools": [{ "name": "node", "install": "Get it from https://nodejs.org" }]
 ```
 
