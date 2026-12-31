@@ -350,9 +350,15 @@ class LocalHost:
         """Where the item stands, and what the session does next."""
         state = self._state()
         found: dict[str, Any] = {"title": self.item["title"], "state": state["state"]}
-        for key in ("lastChecks", "lastFindings"):
-            if state[key]:
-                found[key] = state[key]
+        # A weakness from before the change is told apart from what is about the change.
+        before = [f for f in state["lastFindings"] if f["severity"] == "existing"]
+        for key, value in (
+            ("lastChecks", state["lastChecks"]),
+            ("lastFindings", [f for f in state["lastFindings"] if f not in before]),
+            ("weaknessesFromBefore", before),
+        ):
+            if value:
+                found[key] = value
         if state["version"]:
             # Also those that changed while the item waited for the person.
             protected = self._protected(self._base(), state["version"])

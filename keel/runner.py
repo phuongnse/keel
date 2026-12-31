@@ -449,16 +449,24 @@ def format_review_comment(
         lines.extend(["", f"**Checks:** {shown}"])
     if by:
         lines.extend(["", by])
-    details = []
-    if review.get("findings"):
-        lines.extend(["", "**Findings:**"])
-        for number, f in enumerate(review["findings"], 1):
-            severity = f.get("severity", "suggestion").capitalize()
-            severity = "Needs your yes" if severity == "Consent" else severity
-            lines.append(f"{number}. **{severity}:** {redactor(f.get('title', ''))}")
-            place = f.get("location", "").replace("`", "")
-            body = redactor(f.get("body", ""))
-            details.append(f"**Finding {number}:** {body}\n\n**In:** `{place}`")
+    details, found, before = [], [], []
+    for number, f in enumerate(review.get("findings") or [], 1):
+        severity, title = f.get("severity", "suggestion"), redactor(f.get("title", ""))
+        # Bullets with the number inside: Markdown would count a divided list anew.
+        if severity == "existing":
+            before.append(f"- **{number}.** {title}")
+        else:
+            word = "Needs your yes" if severity == "consent" else severity.capitalize()
+            found.append(f"- **{number}. {word}:** {title}")
+        place = f.get("location", "").replace("`", "")
+        body = redactor(f.get("body", ""))
+        details.append(f"**Finding {number}:** {body}\n\n**In:** `{place}`")
+    for heading, listed in (
+        ("Findings", found),
+        ("There before this change, and not holding it back", before),
+    ):
+        if listed:
+            lines.extend(["", f"**{heading}:**", *listed])
     for number, m in enumerate(review.get("mechanisms") or [], 1):
         solved_by = redactor(m["solved_by"])
         details.append(format_problem(number, redactor(m["problem"]), solved_by=solved_by))

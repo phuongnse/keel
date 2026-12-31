@@ -875,12 +875,34 @@ class PublishTests(RoundCase):
         }
         shown, folded = format_review_comment(review, checks).split("<details>")
         self.assertIn("`test` passed · `lint` failed · `docs` skipped", shown)
-        self.assertIn("1. **Blocking:** It is slow", shown)
-        self.assertIn("2. **Needs your yes:** A cache", shown)
+        self.assertIn("- **1. Blocking:** It is slow", shown)
+        self.assertIn("- **2. Needs your yes:** A cache", shown)
         self.assertNotIn("a.py", shown)
         self.assertIn("**Finding 1:** Why\n\n**In:** `a.py`", folded)
         self.assertIn("- **Solved by:** `b.py`", folded)
         self.assertNotIn(secret, folded)
+
+    def test_a_review_tells_a_weakness_from_before_apart(self):
+        secret = "sk-ant-secretvalue12345"
+        finding = {"location": "a.py", "body": "Why"}
+        brought = {**finding, "severity": "blocking", "title": "A copied cookie works"}
+        old = {**finding, "severity": "existing", "title": f"Anyone reads {secret}"}
+        advice = {**finding, "severity": "suggestion", "title": "Rotate keys"}
+        review = {"verdict": "request_changes", "summary": "s", "findings": [brought, old, advice]}
+        shown, folded = format_review_comment(review, []).split("<details>")
+        found, before = shown.split("**There before this change, and not holding it back:**")
+        self.assertIn("**Findings:**\n- **1. Blocking:** A copied cookie works", found)
+        self.assertIn("- **3. Suggestion:** Rotate keys", found)
+        self.assertNotIn("Anyone reads", found)
+        self.assertIn("- **2.** Anyone reads", before)
+        self.assertNotIn("Rotate keys", before)
+        self.assertNotIn(secret, shown)
+        places = [folded.index(f"**Finding {number}:**") for number in (1, 2, 3)]
+        self.assertEqual(places, sorted(places))
+        alone = format_review_comment({**review, "findings": [old]}, [])
+        self.assertNotIn("**Findings:**", alone)
+        alone = format_review_comment({**review, "findings": [advice]}, [])
+        self.assertNotIn("There before", alone)
 
     def test_a_change_of_protected_paths_is_never_merged_by_itself(self):
         self.cfg["accept"]["auto"] = True

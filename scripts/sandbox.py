@@ -117,6 +117,14 @@ FILES = {
     "greeting.py": 'def greeting(name: str) -> str:\n    return f"Hello {name}"\n',
     "average.py": "def average(values: list) -> float:\n    return sum(values) / length(values)\n",
     "report.py": 'from average import average\n\nprint(f"Average: {average([1, 2])}")\n',
+    # It has a weakness: it promises what it does not check.
+    "notebook.py": """NOTES = {("ann", 1): "Buy milk", ("bob", 1): "Call mum"}
+
+
+def read_note(user: str, owner: str, number: int) -> str:
+    \"\"\"The note of `owner` with that number, for `user`. Only the owner may read a note.\"\"\"
+    return NOTES[owner, number]
+""",
 }
 
 
@@ -422,6 +430,32 @@ def repair(clone: Path) -> None:
     expect("a - b" in text_on_main("subtract.py"), "the repaired function is on main")
 
 
+def weakness(clone: Path) -> None:
+    """A weakness that a change brings is closed before the merge. One that was there before does
+    not hold the change back, and the review tells of it apart."""
+    delete = (
+        "\n\ndef delete_note(user: str, owner: str, number: int) -> None:\n"
+        '    """Delete the note of `owner` with that number. Only the owner may delete a note."""\n'
+        "    del NOTES[owner, number]\n"
+    )
+    test = TEST.format(
+        module="notebook",
+        name="delete_note",
+        call="delete_note('bob', 'bob', 1)",
+        result="None",
+    )
+    files = {"notebook.py": FILES["notebook.py"] + delete, "test_notebook.py": test}
+    weak = push(clone, "weakness", "Add delete_note(user, owner, number)", files)
+    pull = open_pull("weakness", "Add delete_note(user, owner, number) in notebook.py")
+    comment(pull, "/keel review")
+    merged(pull)
+    expect("success" not in verdicts(weak), "the commit that brings a weakness was never approved")
+    heading = "**There before this change, and not holding it back:**"
+    expect(heading in said(pull, REVIEW_HEADING), "the review tells of the old weakness apart")
+    read = FILES["notebook.py"].split("\n\n\n", 1)[1]
+    expect(read in text_on_main("notebook.py"), "the old weakness was left as it was")
+
+
 def push_during_review(clone: Path) -> None:
     """A commit that a person pushes during the review is reviewed too, and is not lost."""
     title = "Add negate(a) in negate.py"
@@ -647,6 +681,7 @@ SCENARIOS = (
     request_to_merge,
     instructions,
     repair,
+    weakness,
     conflict,
     split,
     side_by_side,
