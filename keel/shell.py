@@ -93,6 +93,7 @@ def run_program(
     for thread in threads:
         thread.start()
     end = time.monotonic() + timeout
+    timed_out = False
     try:
         while True:
             # `get` only looks at its time limit while the queue is empty, and a program that
@@ -111,18 +112,18 @@ def run_program(
         # `wait` raises the second one, for a program that closed its output and goes on.
         if not isinstance(exc, (queue.Empty, subprocess.TimeoutExpired)):
             raise
-        for thread in threads:
-            thread.join(timeout=5)
-        # Only what waits now: a child that got away may print without end. None marks the end.
-        stdout.extend(lines.get() or "" for _ in range(lines.qsize()))
-        said = "".join(stdout), "".join(stderr)
-        raise subprocess.TimeoutExpired(argv, timeout, *said) from None
+        timed_out = True
     finally:
+        # Once for each: a child that got away holds its pipe open, and the whole wait passes.
         for thread in threads:
             thread.join(timeout=5)
         if not any(thread.is_alive() for thread in threads):
             proc.stdout.close()
             proc.stderr.close()
+    if timed_out:
+        # Only what waits now: that child may print without end. None marks the end.
+        stdout.extend(lines.get() or "" for _ in range(lines.qsize()))
+        raise subprocess.TimeoutExpired(argv, timeout, "".join(stdout), "".join(stderr))
     return subprocess.CompletedProcess(argv, proc.returncode, "".join(stdout), "".join(stderr))
 
 
