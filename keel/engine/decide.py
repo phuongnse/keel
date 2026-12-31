@@ -118,10 +118,11 @@ def _run(state: Doc, stage: str, note: str, **fields: Any) -> Doc:
 
 
 def approves(review: Doc) -> bool:
-    """Nothing but an explicit approval, with at most suggestions, approves."""
+    """Nothing but an explicit approval approves, and only when no finding is more than a
+    suggestion or a weakness from before the change."""
     findings = review.get("findings") or []
     return review.get("verdict") == "approve" and all(
-        f["severity"] == "suggestion" for f in findings
+        f["severity"] in ("suggestion", "existing") for f in findings
     )
 
 

@@ -169,6 +169,19 @@ class DecideTests(unittest.TestCase):
                     self.assertEqual(res["state"]["fixRounds"], 0)
         self.assertEqual(self.verified("suggestion")["state"]["state"], "accepting")
 
+    def test_a_weakness_that_the_change_brings_blocks_and_one_from_before_does_not(self):
+        for findings in (["existing"], ["existing", "suggestion"]):
+            with self.subTest(findings=findings):
+                self.assertEqual(self.verified(*findings)["state"]["state"], "accepting")
+        for verdict in ("approve", "request_changes"):
+            with self.subTest(verdict=verdict):
+                res = self.verified("blocking", "existing", verdict=verdict)
+                self.assertEqual(res["state"]["state"], "fixing")
+        # Come upon late, it is still nothing that a person has to decide on.
+        late = {"severity": "existing", "title": "Old", "location": "a", "origin": "missed"}
+        res = self.verified(review={"verdict": "approve", "findings": [late]})
+        self.assertEqual(res["state"]["state"], "accepting")
+
     def test_verify_done_waits_for_human_when_merge_auto_off(self):
         self.cfg["accept"]["auto"] = False
         st = dict(self.state, state="checking", change=7, version="a")

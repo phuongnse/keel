@@ -19,7 +19,7 @@ When an answer names `notCheckedHere`, those checks need another system than thi
 
 For work that is already there, start with `review --title "<outcome>" --request "<what it is for>"`, with `--base <commit>` when some of it is committed.
 
-`go`, `fix`, `review` and `split` are the person's commands: give them only when the person chose them. As the note, write the decision in one or two sentences for whoever reads the change at the gate: what was agreed, with the person's yes or no and what is to be done, and which protected files it covers. No quotes and no log. `status` says again where the item stands, and `close` gives it up. Whenever an answer has `onlyThePersonMayChange`, name those files to them. At `ready`, tell the person, who decides on the commit.
+`go`, `fix`, `review` and `split` are the person's commands: give them only when the person chose them. As the note, write the decision in one or two sentences for whoever reads the change at the gate: what was agreed, with the person's yes or no and what is to be done, and which protected files it covers. No quotes and no log. `status` says again where the item stands, and `close` gives it up. Whenever an answer has `onlyThePersonMayChange`, name those files to them. Whenever an answer has `weaknessesFromBefore`, tell them about each, apart from the suggestions: they do not hold the change back. At `ready`, tell the person, who decides on the commit.
 
 How much planning a change needs is the person's to say: for a small one they may give `go --title "<outcome>" --request "<...>"` at once. The checks and the review are never left out, and it is never you who calls a change small.
 

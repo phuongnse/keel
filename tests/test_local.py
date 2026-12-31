@@ -184,6 +184,16 @@ class LocalTests(unittest.TestCase):
         told = self.check()
         self.assertEqual((told["state"], told["lastFindings"]), ("fixing", [finding]))
 
+    def test_a_weakness_from_before_is_told_apart_and_does_not_hold_the_change_back(self):
+        self.changed()
+        advice = {"severity": "suggestion", "title": "Shorter", "location": "a", "body": "b"}
+        old = {**advice, "severity": "existing", "title": "Anyone reads it"}
+        self.reviewer({**REVIEW, "findings": [advice, old]})
+        told = self.check()
+        self.assertEqual(told["state"], "ready")
+        self.assertEqual(told["lastFindings"], [advice])
+        self.assertEqual(told["weaknessesFromBefore"], [old])
+
     def test_a_remark_on_a_protected_file_does_not_stop_finished_work(self):
         self.give("go", title="Change it")
         self.write("app.txt", "new\n")

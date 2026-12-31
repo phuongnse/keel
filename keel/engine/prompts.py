@@ -28,16 +28,16 @@ FOR_PEOPLE = (
 WHOLE_REVIEW = (
     "Look at all of this change, and raise all that you find now: a later review looks only at the "
     "edits that follow. Raise a numbered finding of an earlier review again, as `earlier` with its "
-    "number, only when the diff still has the problem and no collaborator rejected it. All else "
-    "that you find is an `edit`."
+    "number, only when the project with this diff still has the problem and no collaborator "
+    "rejected it. All else that you find is an `edit`."
 )
 LATER_REVIEW = (
     "This change was reviewed before. Look at two things. First, each numbered finding: raise it "
-    "again, as `earlier` with its number, only when the diff still has the problem and no "
-    "collaborator rejected it. Second, what changed since the last review: raise what those edits "
-    "broke or brought as `edit`. Do not search the rest again. When you still come upon something "
-    "there that would do real harm, raise it as `missed`: a person decides on it. Make no "
-    "suggestions about the rest."
+    "again, as `earlier` with its number, only when the project with this diff still has the "
+    "problem and no collaborator rejected it. Second, what changed since the last review: raise "
+    "what those edits broke or brought as `edit`. Do not search the rest again. When you still "
+    "come upon something there that would do real harm, raise it as `missed`: a person decides on "
+    "it. Make no suggestions about the rest."
 )
 TASKS = {
     "implement": "Implement the plan below in this checkout.",
@@ -144,7 +144,8 @@ OUTPUT_SCHEMAS: dict[str, dict[str, Any]] = {
     "fix": CHANGE,
     "review": _object(
         verdict=_text(
-            "`approve` only when every finding is a `suggestion` and the checks passed",
+            "`approve` when every finding is a `suggestion` or `existing` and the checks passed, "
+            "and only then",
             "approve",
             "request_changes",
         ),
@@ -153,11 +154,13 @@ OUTPUT_SCHEMAS: dict[str, dict[str, Any]] = {
             "What is wrong, most severe first",
             _object(
                 severity=_text(
-                    "`blocking` must be fixed before the change is accepted, and `consent` is new "
-                    "and needs a person's yes first",
+                    "`blocking` must be fixed before the change is accepted, `consent` is new "
+                    "and needs a person's yes first, and `existing` is a weakness from before the "
+                    "change, which does not hold it back",
                     "blocking",
                     "consent",
                     "suggestion",
+                    "existing",
                 ),
                 title=_text("What goes wrong, in one sentence"),
                 location=_text("The file and line"),

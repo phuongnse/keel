@@ -86,6 +86,14 @@ class PromptTests(unittest.TestCase):
             wrong = problems({**review_ok, "findings": [finding]}, schema)
             self.assertEqual(bool(wrong), again, context)
 
+        # A weakness from before is a kind of its own, in a first review and in a later one.
+        old = {**finding, "severity": "existing"}
+        for again, found in ((False, old), (True, {**old, "origin": "earlier", "number": 1})):
+            schema = output_schema("review", again=again)
+            self.assertEqual(problems({**review_ok, "findings": [found]}, schema), [], again)
+            unknown = {**review_ok, "findings": [{**found, "severity": "minor"}]}
+            self.assertTrue(problems(unknown, schema), again)
+
         # Neither a plan nor a review may leave out what solves the problem.
         for stage, ok in (("plan", plan_ok), ("review", review_ok)):
             self.assertTrue(problems({**ok, "mechanisms": []}, output_schema(stage)))
