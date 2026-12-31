@@ -95,7 +95,7 @@ If your agent can load skills, point it at Keel's `skills` folder once, and you 
 ## Read more
 
 - [Settings](docs/settings.md): merge automatically, start work without a command, choose models, and more
-- [Use the engine in your own application](keel/engine/README.md). It is also a ready-made image: `ghcr.io/phuongnse/keel-engine:<version>`, where the version is that of a release without its `v`, such as `0.1.0-alpha.2`
+- [Use the engine in your own application](keel/engine/README.md). It is also a ready-made image: `ghcr.io/phuongnse/keel-engine:<version>`, where the version is that of a release without its `v`, such as `0.1.0-alpha.3`
 - [Work on Keel itself](AGENTS.md)
 
 Keel is an early version, and things may still change. [MIT license](LICENSE).
