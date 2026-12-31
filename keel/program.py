@@ -15,9 +15,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .textutil import clip_middle
+
 ROOT = Path(__file__).resolve().parent.parent
 # The most characters of a change that a review gets.
 DIFF_LIMIT = 200_000
+# The most characters of all failed output that the state and a prompt hold. The state's comment
+# holds about this much, and `keel local` prints it to the session, where more would not arrive.
+CHECKS_LIMIT = 40_000
 
 
 class EngineError(RuntimeError):
@@ -65,7 +70,7 @@ def spell(step: str, prefix: str) -> str:
 def format_checks(checks_payload: dict[str, Any] | None) -> str:
     if not checks_payload:
         return "(none)"
-    checks = checks_payload.get("checks") or []
+    checks = state_checks(checks_payload)
     if not checks:
         return "(none)"
     lines = []
@@ -77,6 +82,9 @@ def format_checks(checks_payload: dict[str, Any] | None) -> str:
         if not c.get("passed") and c.get("output"):
             entry += f"\n{c['output']}"
         lines.append(entry)
+    log = checks_payload.get("log")
+    if log and not all(c.get("passed") for c in checks):
+        lines.append(f"The log of the run of these checks has their whole output: {log}")
     return "\n\n".join(lines)
 
 
@@ -114,12 +122,14 @@ def format_mechanisms(mechanisms: list[dict[str, Any]]) -> list[str]:
 
 def state_checks(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """The checks as the state keeps them for the next fix round: only failures keep their
-    output."""
+    output, and share the room that there is for it."""
+    checks = payload.get("checks") or []
+    share = CHECKS_LIMIT // (sum(not check.get("passed") for check in checks) or 1)
     kept = []
-    for check in payload.get("checks") or []:
+    for check in checks:
         entry = {k: check[k] for k in ("name", "passed", "exit_code", "skipped") if k in check}
         if not check.get("passed"):
-            entry["output"] = check.get("output") or ""
+            entry["output"] = clip_middle(check.get("output") or "", share)
         kept.append(entry)
     return kept
 

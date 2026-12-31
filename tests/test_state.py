@@ -79,7 +79,9 @@ class StateTests(unittest.TestCase):
         self.assertLessEqual(len(render_state(found)), LIMIT_COMMENT)
         self.assertEqual((found["plan"], found["note"]), (doc["plan"], doc["note"]))
         for check in found["lastChecks"]:
-            self.assertTrue(check["output"].startswith("(truncated) …"))
+            output = check["output"]
+            self.assertIn("(truncated)", output)
+            self.assertEqual((output[0], output[-1]), ("é", "é"))  # both ends stay
         self.assertTrue(found["needsPerson"]["reason"].endswith("… (truncated)"))
         self.assertEqual(len(doc["lastChecks"][0]["output"]), 9000)  # the caller's stays whole
 
@@ -99,7 +101,9 @@ class StateTests(unittest.TestCase):
                     self.assertIn("at most", too_long(text + letter * 4, room))
                     full[field] = text
                 asked = {"reason": "r" * 30_000, "step": "{go}."}
-                found = fit(self.checked(needsPerson=asked, **full))
+                run = "https://github.com/some-owner/some-repository/actions/runs/12345678901"
+                runs = {"lastRun": run, "lastChecksRun": run}
+                found = fit(self.checked(needsPerson=asked, **runs, **full))
                 self.assertLessEqual(len(render_state(found)), LIMIT_COMMENT)
                 self.assertEqual({field: found[field] for field in ROOM}, full)
 

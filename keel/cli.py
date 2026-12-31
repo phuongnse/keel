@@ -39,6 +39,7 @@ from .runner import (
 from .scaffold import init_repo
 from .state import ROOM
 from .status import collect_status
+from .textutil import print_inert
 
 
 def _gh() -> GitHub:
@@ -347,6 +348,15 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_check(check: dict) -> None:
+    """Show in the run log how a check ended and all that it said."""
+    ended = "passed" if check["passed"] else f"failed (exit {check.get('exit_code', '?')})"
+    if check.get("skipped"):
+        ended = "skipped"
+    said = check.get("output")
+    print_inert(f"{check['name']}: {ended}" + (f"\n{said}" if said else ""))
+
+
 def _cmd_verify(args: argparse.Namespace) -> int:
     workdir = Path(args.workdir)
     cfg = load(workdir)
@@ -363,7 +373,9 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{args.group}.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    print(json.dumps(payload, indent=2))
+    # The failed ones last: who reads the end of a log, as `watch` does, finds them there.
+    for check in sorted(payload["checks"], key=lambda check: not check["passed"]):
+        _print_check(check)
     return 0 if payload["passed"] else 1
 
 

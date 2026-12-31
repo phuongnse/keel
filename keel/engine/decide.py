@@ -69,6 +69,8 @@ def new_state(item: int | str, title: str = "", part_of: int | str | None = None
         "pastFindings": [],
         "reviewedVersion": None,
         "lastChecks": [],
+        # The run of those checks, whose log has their whole output.
+        "lastChecksRun": None,
         "lastRun": None,
     }
 
@@ -286,6 +288,8 @@ def _verify_done(state: Doc, event: Doc, config: Doc) -> Doc:
     review = event.get("review") or {}
     kept = {
         "lastChecks": event.get("checks") or [],
+        # The run that did the checks, until the next one starts.
+        "lastChecksRun": state.get("lastRun"),
         # A round without a review solves no finding of the last one.
         "lastFindings": (review.get("findings") if review else state.get("lastFindings")) or [],
         "retryCount": 0,

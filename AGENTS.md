@@ -27,7 +27,7 @@ On GitHub a change is a pull request and its version is the head commit. The rul
 | Git helpers, without a server | `keel/gitutil.py` |
 | JSON schema validation | `keel/schema.py` |
 | Secret redaction | `keel/redact.py` |
-| Clipping, escaping & wrapping untrusted text, and naming models | `keel/textutil.py` |
+| Clipping, escaping & wrapping untrusted text, printing it in a run log, and naming models | `keel/textutil.py` |
 | GitHub REST/GraphQL client, rate-limit waits & the login of Keel's App | `keel/github.py` |
 | Agent runtimes & providers | `keel/runtimes/` |
 | Single item state document (`<!-- keel:state -->`) and how much fits in it | `keel/state.py` |

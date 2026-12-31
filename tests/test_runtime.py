@@ -18,7 +18,7 @@ from unittest import mock
 
 from keel import RUNNERS, __version__
 from keel.agent import format_summary, print_event, run_stage
-from keel.checks import this_system
+from keel.checks import run_command, this_system
 from keel.cli import main
 from keel.config import CONFIG_PATH, default_config
 from keel.doctor import USED_ACTIONS, doctor
@@ -31,6 +31,7 @@ from keel.runtimes.claude_code import ClaudeCode, ClaudeReader
 from keel.scaffold import WORKFLOW_PATH, init_repo
 from keel.shell import run_program
 from keel.state import ROOM
+from keel.textutil import clip_middle
 from tests.fakes import fake_claude
 
 TOKENS = ("input", "cached", "output")
@@ -860,15 +861,31 @@ class RuntimeAndCliTests(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (0, "300000\nend\n"))
 
     def test_a_program_that_takes_too_long_is_stopped_and_its_lines_stay(self):
-        lines = []
-        code = "import time; print('hi', flush=True); time.sleep(60)"
-        started = time.monotonic()
-        with self.assertRaises(subprocess.TimeoutExpired):
-            run_program(
-                [sys.executable, "-c", code], Path.cwd(), dict(os.environ), 2, on_line=lines.append
-            )
-        self.assertEqual(lines, ["hi\n"])
-        self.assertLess(time.monotonic() - started, 30)
+        # One that closes its output and goes on is waited for in another place.
+        for close in ("", "os.close(1); "):
+            with self.subTest(close=close):
+                lines = []
+                code = f"import os, time; print('hi', flush=True); {close}time.sleep(60)"
+                argv, env = [sys.executable, "-c", code], dict(os.environ)
+                started = time.monotonic()
+                with self.assertRaises(subprocess.TimeoutExpired) as caught:
+                    run_program(argv, Path.cwd(), env, 2, on_line=lines.append)
+                self.assertEqual((lines, caught.exception.output), (["hi\n"], "hi\n"))
+                self.assertLess(time.monotonic() - started, 30)
+
+    def test_a_check_that_takes_too_long_keeps_what_it_said(self):
+        found = run_command("echo FAIL: early; sleep 60", Path.cwd(), 0.1)
+        self.assertEqual(found["exit_code"], 124)
+        self.assertRegex(found["output"], r"\AFAIL: early\nTimed out after ")
+
+    def test_a_cut_in_the_middle_keeps_both_ends_also_when_cut_again(self):
+        text = "start" + "x" * 1000 + "end"
+        self.assertEqual(clip_middle(text, len(text)), text)
+        once = clip_middle(text, 200)
+        for cut, limit in ((once, 200), (clip_middle(once, 100), 100)):
+            self.assertEqual(len(cut), limit)
+            self.assertTrue(cut.startswith("start") and cut.endswith("end"))
+            self.assertEqual(cut.count("(truncated)"), 1)
 
     def test_a_program_that_prints_faster_than_keel_reads_is_stopped_in_time(self):
         code = "import time\nfor _ in range(5000): print('x')\ntime.sleep(60)"

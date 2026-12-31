@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import secrets
 import subprocess
 import time
 from contextlib import suppress
@@ -16,13 +15,13 @@ from .checks import run_setup
 from .config import stage_settings
 from .engine.prompts import output_schema, reviewed_before
 from .gitutil import GitError, git, has_ref, is_ancestor, merge_tree, names
-from .program import call_engine
+from .program import CHECKS_LIMIT, call_engine
 from .redact import Redactor
 from .runtimes import RUNTIMES, unpack_secrets
 from .runtimes.base import Event, Spec
 from .schema import problems
 from .shell import run_program
-from .textutil import clip, model_names, too_long
+from .textutil import clip, clip_middle, model_names, print_inert, too_long
 
 # The most characters of one command or error that the run log shows.
 LOG_LIMIT = 500
@@ -73,7 +72,9 @@ def prepare_project(cfg: dict[str, Any], workdir: Path) -> str:
         fh.write("\n")
     if res["passed"]:
         return ""
-    return f"The project's setup failed (`{res['run']}`):\n{res['output']}"
+    failed = f"The project's setup failed (`{res['run']}`):"
+    print_inert(f"{failed}\n{res['output']}")  # whole here, while the note goes into the prompt
+    return f"{failed}\n{clip_middle(res['output'], CHECKS_LIMIT)}"
 
 
 def start_merge(workdir: Path, base: str) -> tuple[str | None, list[str]]:
@@ -157,9 +158,7 @@ def save_patch(workdir: Path, patch_file: Path, since: str = "HEAD") -> None:
 
 
 def print_event(event: Event, redactor: Redactor) -> None:
-    """Show in the run log what the agent said or did. The agent chooses the text, so GitHub
-    must not read any of it as a workflow command. The token that ends this is new for each
-    event: the agent still runs, and may find an earlier one in the log."""
+    """Show in the run log what the agent said or did."""
     if event.kind == "text":
         shown = event.text
     elif event.kind == "tool_call":
@@ -169,8 +168,7 @@ def print_event(event: Event, redactor: Redactor) -> None:
         shown = f"  failed: {clip(event.text, LOG_LIMIT)}"
     else:
         return
-    token = secrets.token_hex(16)
-    print(f"::stop-commands::{token}\n{redactor(shown)}\n::{token}::", flush=True)
+    print_inert(redactor(shown))
 
 
 def format_summary(payload: dict[str, Any]) -> str:

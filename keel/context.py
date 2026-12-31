@@ -170,8 +170,10 @@ def build_context(
             since = _edits(gh, pull["base"]["ref"], seen, version, files)
         said = _pull_discussion(gh, pull)
         comments = said if pr_number == issue_number else [*comments, *said]
-    if not checks_payload and state.get("lastChecks"):
-        checks_payload = {"checks": state["lastChecks"]}
+    if checks_payload:
+        checks_payload = {**checks_payload, "log": state.get("lastRun")}
+    elif state.get("lastChecks"):
+        checks_payload = {"checks": state["lastChecks"], "log": state.get("lastChecksRun")}
 
     raw = {
         "issue": issue_number,
