@@ -59,7 +59,7 @@ def run_program(
     on_line: Callable[[str], None] = lambda line: None,
 ) -> subprocess.CompletedProcess:
     """Run a program with `text` as its input, and hand each line of its output to `on_line` as
-    it comes. Raises TimeoutExpired after `timeout` seconds."""
+    it comes. Raises TimeoutExpired after `timeout` seconds, with the output read until then."""
     proc = subprocess.Popen(
         argv,
         cwd=cwd,
@@ -93,6 +93,7 @@ def run_program(
     for thread in threads:
         thread.start()
     end = time.monotonic() + timeout
+    timed_out = False
     try:
         while True:
             # `get` only looks at its time limit while the queue is empty, and a program that
@@ -108,15 +109,21 @@ def run_program(
         proc.wait(timeout=max(0, end - time.monotonic()))
     except BaseException as exc:
         _stop(proc)
-        if isinstance(exc, queue.Empty):
-            raise subprocess.TimeoutExpired(argv, timeout) from None
-        raise
+        # `wait` raises the second one, for a program that closed its output and goes on.
+        if not isinstance(exc, (queue.Empty, subprocess.TimeoutExpired)):
+            raise
+        timed_out = True
     finally:
+        # Once for each: a child that got away holds its pipe open, and the whole wait passes.
         for thread in threads:
             thread.join(timeout=5)
         if not any(thread.is_alive() for thread in threads):
             proc.stdout.close()
             proc.stderr.close()
+    if timed_out:
+        # Only what waits now: that child may print without end. None marks the end.
+        stdout.extend(lines.get() or "" for _ in range(lines.qsize()))
+        raise subprocess.TimeoutExpired(argv, timeout, "".join(stdout), "".join(stderr))
     return subprocess.CompletedProcess(argv, proc.returncode, "".join(stdout), "".join(stderr))
 
 

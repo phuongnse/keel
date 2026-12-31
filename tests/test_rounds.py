@@ -19,7 +19,7 @@ from keel import RUNNERS, cli
 from keel.agent import run_stage
 from keel.checks import check_jobs, read_results
 from keel.config import default_config
-from keel.context import _diff_complete, _format_discussion
+from keel.context import _diff_complete, _format_discussion, build_context
 from keel.engine.prompts import build_prompt
 from keel.github import GitHub, GitHubError
 from keel.gitutil import GitError, git, merge_tree
@@ -1151,6 +1151,52 @@ class PublishTests(RoundCase):
                     found = json.loads((out / "checks.json").read_text(encoding="utf-8"))
                     self.assertEqual(found["passed"], passed)
                     self.assertEqual(bool(found["checks"][0].get("skipped")), passed)
+
+    def test_a_failure_early_in_a_long_output_reaches_the_log_and_the_fix(self):
+        said = "echo FAIL: test_early; echo ::error::x; echo sk-ant-abcdef123456"
+        self.cfg["checks"] = [{"name": "test", "run": f"{said}; printf '%020000d\\n' 0; exit 1"}]
+        checked, fixing = "https://example.com/runs/1", "https://example.com/runs/2"
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, out = self.repo(tmp), Path(tmp) / "out"
+            args = ["verify", "--workdir", str(repo), "--out", str(out)]
+            with (
+                mock.patch("keel.cli.load", return_value=self.cfg),
+                contextlib.redirect_stdout(io.StringIO()) as log,
+            ):
+                self.assertEqual(cli.main(args), 1)
+            artifact = json.loads((out / "checks.json").read_text(encoding="utf-8"))
+            results = read_results(self.cfg, out)
+        lines = log.getvalue().splitlines()
+        self.assertIn("FAIL: test_early", lines)
+        self.assertIn("0" * 20_000, lines)
+        self.assertNotIn("abcdef123456", log.getvalue())
+        # GitHub reads no command between these two lines.
+        stop = lines[0].removeprefix("::stop-commands::")
+        self.assertNotEqual(stop, lines[0])
+        self.assertLess(lines.index("::error::x"), lines.index(f"::{stop}::"))
+        self.assertIn("FAIL: test_early", artifact["checks"][0]["output"])
+        self.assertIn("0" * 20_000, artifact["checks"][0]["output"])
+
+        # A plan and findings that leave the state less room than the output takes.
+        finding = {"severity": "blocking", "title": "t", "location": "a", "body": "b" * 5000}
+        gh = self.github(
+            state="checking",
+            change=100,
+            version=results["version"],
+            plan={"summary": "p" * 27_000},
+            lastFindings=[finding],
+            lastRun=checked,
+        )
+        gh.pulls[100]["head"]["sha"] = results["version"]
+        # What the context reads of a pull request.
+        gh.repository, gh.reviews, gh.review_comments = "o/r", lambda n: [], lambda n: []
+        report_round(gh, self.cfg, 1, results)
+        self.assertIn("(truncated)", self.state(gh)["lastChecks"][0]["output"])
+        start_command(gh, self.cfg, 1, "fix", auto=True, run_url=fixing)
+        told = build_context(gh, self.cfg, 1, "fix")["check_results"]
+        self.assertIn("FAIL: test_early", told)
+        self.assertIn(checked, told)
+        self.assertNotIn(fixing, told)
 
     def test_groups_and_shards_run_apart_and_a_lost_job_fails(self):
         show = "echo shard=${KEEL_SHARD:-none} base=${KEEL_BASE_SHA:0:4}"

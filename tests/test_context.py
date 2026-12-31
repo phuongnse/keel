@@ -257,6 +257,17 @@ class ContextTests(unittest.TestCase):
         gh.files = [*gh.files, {"filename": "big.py", "status": "modified", "changes": 9000}]
         self.assertFalse(build_context(gh, default_config(), 5, "review")["diff_complete"])
 
+    def test_a_review_of_a_long_failure_gets_both_ends_and_the_log(self):
+        run = "https://example.com/runs/1"
+        output = "FAIL: early" + "x" * 60_000 + "the end"
+        payload = {"passed": False, "checks": [{"name": "t", "passed": False, "output": output}]}
+        gh = _StubGitHub({**new_state(5), "change": 10, "lastRun": run})
+        ctx = build_context(gh, default_config(), 5, "review", checks_payload=payload)
+        told = ctx["check_results"]
+        for part in ("FAIL: early", "the end", "(truncated)", run):
+            self.assertIn(part, told)
+        self.assertLess(len(told), 41_000)
+
     def test_the_results_of_all_checks_arrive(self):
         checks = [
             {"name": f"c{i}", "passed": False, "output": "x" * 8000 + f"end {i}"} for i in range(3)

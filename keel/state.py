@@ -17,7 +17,7 @@ from typing import Any
 from .engine.decide import SCHEMA_VERSION
 from .engine.decide import new_state as new_state  # its callers find it beside the document
 from .program import spell
-from .textutil import LIMIT_COMMENT, clip, clip_start, packed
+from .textutil import LIMIT_COMMENT, clip, clip_middle, packed
 
 STATE_HEADING = "### Keel state"
 PLAN_HEADING = "### Keel plan"
@@ -31,7 +31,7 @@ CHECKBOX_RE = re.compile(r"^(\s*[-*]\s+)\[[ xX]\]", re.M)
 # rest of those is for Keel's own fields.
 ROOM = {"plan": 28_000, "note": 8_000, "lastFindings": 9_000}
 # How short `fit` makes a text, one size after the other until the comment is small enough.
-SHORTER = (8_000, 4_000, 2_000, 1_000, 500, 100)
+SHORTER = (32_000, 16_000, 8_000, 4_000, 2_000, 1_000, 500, 100)
 
 # Every state, and what its comment tells a person.
 STATES = {
@@ -165,16 +165,16 @@ def render_state(doc: dict[str, Any]) -> str:
 
 def fit(doc: dict[str, Any]) -> dict[str, Any]:
     """`doc` as it fits in its comment. Only what can be read again elsewhere gets shorter: the
-    output of checks and why Keel stopped, which the message to a person has in full, both marked
-    as cut, and the settled findings, which the comments of the reviews have. The oldest of those
-    are left out without a mark."""
+    output of checks, which loses its middle, and why Keel stopped, which the message to a person
+    has in full and which loses its end, both marked as cut, and the settled findings, which the
+    comments of the reviews have. The oldest of those are left out without a mark."""
     if len(render_state(doc)) <= LIMIT_COMMENT:
         return doc
     doc = copy.deepcopy(doc)
     for size in SHORTER:
         for check in doc.get("lastChecks") or []:
             if check.get("output"):
-                check["output"] = clip_start(check["output"], size)
+                check["output"] = clip_middle(check["output"], size)
         past = doc.get("pastFindings") or []
         doc["pastFindings"] = past[max(len(past) - size // 200, 0) :]
         asked = doc.get("needsPerson")

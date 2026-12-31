@@ -1,5 +1,5 @@
-"""Text safety helpers: untrusted wrapping, workflow-command escaping, clipping, and naming
-models.
+"""Text safety helpers: untrusted wrapping, printing untrusted text in a run log, clipping, and
+naming models.
 
 A limit exists only because something outside sets it, such as the size of a comment on GitHub,
 or to keep work or a log from having no end. Nothing that someone needs for the work is cut
@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from typing import Any
 
-WORKFLOW_CMD = re.compile(r"(?m)^(##\[|::)")
 MARKER_OPEN = re.compile(r"<!--\s*keel:", re.I)
 COMMENT_CLOSE = re.compile(r"--!?>")
 LIMIT_COMMENT = 65_000
 # The job of an agent says which models worked, so their number needs an end too.
 MODELS_NAMED = 10
+# What `clip_middle` puts where it cut. It names no number, which a second cut would make wrong.
+CUT_MIDDLE = "\n… (truncated) …\n"
 
 
 def clip(text: str, limit: int) -> str:
@@ -36,6 +38,19 @@ def clip_start(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return "(truncated) …\n" + text[len(text) - (limit - 14) :].lstrip()
+
+
+def clip_middle(text: str, limit: int) -> str:
+    """Like `clip`, but keep both ends: the output of a check may name what failed at its start
+    and say how it ended at its end."""
+    text = text or ""
+    if len(text) <= limit:
+        return text
+    room = limit - len(CUT_MIDDLE)
+    if room <= 0:
+        return text[:limit]
+    head = room // 2
+    return text[:head] + CUT_MIDDLE + text[len(text) - (room - head) :]
 
 
 def packed(value: Any) -> bytes:
@@ -71,9 +86,12 @@ def model_names(models: object) -> list[str]:
     return list(found)[:MODELS_NAMED] or ["an unknown model"]
 
 
-def neutralize_workflow_commands(text: str) -> str:
-    """Stop GitHub Actions workflow commands in printed tool output."""
-    return WORKFLOW_CMD.sub(lambda m: "\\" + m.group(1), text or "")
+def print_inert(text: str) -> None:
+    """Print `text`, which an agent or the code under test chose, so that GitHub reads none of
+    it as a workflow command. The token that ends this is new each time: what runs may find an
+    earlier one in the log."""
+    token = secrets.token_hex(16)
+    print(f"::stop-commands::{token}\n{text}\n::{token}::", flush=True)
 
 
 def untrusted(text: str) -> str:

@@ -37,5 +37,6 @@ $standard
 - A finding marked `existing` is a weakness that was there before this change. Leave it alone, unless a person or the note asks for it.
 - What others changed in the project since this change began is not yours to bring in, and no fault of this change. Leave it out, unless a person or the note asks for it.
 - Run commands in the foreground and wait for them.
+- Where the output of a check says `(truncated)` and the missing part matters, run that check again to read all of it.
 - Keep what a person committed to this change, even when a finding calls it out of scope. Correct it only where it is wrong.
 - Never skip, delete or weaken a test or check to make it pass.

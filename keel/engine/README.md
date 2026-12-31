@@ -39,7 +39,7 @@ The answer is the new state document and the actions that the host carries out:
     "partOf": null, "note": "", "fixRounds": 0, "movedRounds": 0, "retryCount": 0,
     "limitWaits": 0, "since": "2026-01-01T09:00:00Z", "commandAt": "2026-01-01T09:00:00Z",
     "wait": null, "needsPerson": null, "lastFindings": [], "pastFindings": [],
-    "reviewedVersion": null, "lastChecks": [], "lastRun": null
+    "reviewedVersion": null, "lastChecks": [], "lastChecksRun": null, "lastRun": null
   },
   "actions": [{"kind": "run_agent", "stage": "plan", "note": ""}]
 }
@@ -56,7 +56,7 @@ A new item is `item`, any text or number that names it, `title`, and `partOf` wh
 | `command` | `command`: `plan`, `go`, `fix`, `review` or `split`. `note?`: text for the agent. `noteTooLong?`: that the host cannot keep the whole note, in words that say how much fits; then nothing starts and a person is asked, except with `split`. `at?`: when the person gave it; send it with every command of a person, so that a plan they asked for waits for their yes, whatever `autopilot` says. `auto?`: true when the host gives the command itself; it then renews no budget, and does nothing in `needs_person`, `awaiting_approval`, `split`, `accepted` and `closed`. `change?`, `version?`: what there is now, `null` when there is no open change | every state |
 | `plan_done` | `plan`: the plan. `autopilot?`: whether work may start without a person's yes | `planning` |
 | `round_done` | `status?`: `done` or `blocked`. `blocker?`, `error?`, `empty?`, `conflicts?`, `protected?` (paths that only a person may change, which the edits touch or without which a `blocked` agent cannot go on; not what the agent of finished work lists), `change?`, `version?` | `working`, `fixing` |
-| `verify_done` | `version`: what was looked at. `checksPassed`: true only when all passed. `review?`: the result of the stage `review`, or `null` when there was none. `reviewComplete`: true only when the review saw all of the change. `checks?`: kept for the next fix. `protected`: the paths of the whole change that only a person may change, whoever made the edit, or an empty list. With any, a person accepts the change, whatever `accept.auto` says | `checking`, `reviewing` |
+| `verify_done` | `version`: what was looked at. `checksPassed`: true only when all passed. `review?`: the result of the stage `review`, or `null` when there was none. `reviewComplete`: true only when the review saw all of the change. `checks?`: kept for the next fix, their output already cut to what the host can store. `protected`: the paths of the whole change that only a person may change, whoever made the edit, or an empty list. With any, a person accepts the change, whatever `accept.auto` says | `checking`, `reviewing` |
 | `moved` | `version?`: the version now. `conflicts?`: whether it conflicts with its base | `checking`, `reviewing`, `accepting`, `ready` |
 | `error` | `errorKind?`: `fatal`, `transient` or `usage_limit`. `message?`, `stage?` (the one to run again), `resetAt?` (when the usage limit ends) | `planning`, `working`, `fixing`, `checking`, `reviewing`, `split` |
 | `refused` | `message`: why the change could not be accepted | `accepting`, `ready` |

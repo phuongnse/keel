@@ -14,9 +14,7 @@ from .globs import unaffected
 from .redact import Redactor
 from .runtimes import secret_names
 from .shell import ShellError, run_bash
-from .textutil import clip_start, neutralize_workflow_commands
 
-OUTPUT_LIMIT = 8000
 # The job of the checks that name no `group`.
 DEFAULT_GROUP = "checks"
 
@@ -72,6 +70,12 @@ def left_out(cfg: dict[str, Any]) -> list[str]:
     return [check["name"] for check in expand(cfg) if not _runs_here(check)]
 
 
+def _said(stdout: str | None, stderr: str | None) -> str:
+    """All that a command said, without secrets."""
+    combined = (stdout or "") + ("\n" + stderr if stderr else "")
+    return Redactor()(combined.strip())
+
+
 def run_command(
     command: str, cwd: Path, timeout_minutes: int, extra: dict[str, str] | None = None
 ) -> dict[str, Any]:
@@ -80,22 +84,17 @@ def run_command(
     env = {k: v for k, v in os.environ.items() if not k.startswith("KEEL_") and k not in hidden}
     try:
         proc = run_bash(command, cwd, {**env, **(extra or {})}, timeout_minutes * 60)
-        combined = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
         return {
             "passed": proc.returncode == 0,
             "exit_code": proc.returncode,
-            "output": neutralize_workflow_commands(
-                clip_start(Redactor()(combined.strip()), OUTPUT_LIMIT)
-            ),
+            "output": _said(proc.stdout, proc.stderr),
         }
     except ShellError as exc:
         return {"passed": False, "exit_code": 127, "output": str(exc)}
-    except subprocess.TimeoutExpired:
-        return {
-            "passed": False,
-            "exit_code": 124,
-            "output": f"Timed out after {timeout_minutes} minute(s).",
-        }
+    except subprocess.TimeoutExpired as exc:
+        ended = f"Timed out after {timeout_minutes} minute(s)."
+        output = f"{_said(exc.output, exc.stderr)}\n{ended}".lstrip()
+        return {"passed": False, "exit_code": 124, "output": output}
 
 
 def run_setup(cfg: dict[str, Any], cwd: Path, group: str = DEFAULT_GROUP) -> dict[str, Any]:
