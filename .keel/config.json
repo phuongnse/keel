@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "keel": "0.1.0-alpha.1",
+  "keel": "0.1.0-alpha.2",
   "checks": [
     {
       "name": "test",
