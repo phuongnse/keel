@@ -127,6 +127,7 @@ class GitHub:
         `self.waits` unless given; `()` tries once. An error that gives a rate limit's reset
         waits once, in place of `waits`, for a reset at most `NEAR` seconds away and tries
         once more, whose error is raised whatever it is; a farther reset raises at once. With
+        `()`, only a rate limit's refusal, which carried nothing out, is sent again. With
         `text`, the answer is plain text, not JSON."""
         url = path if path.startswith("http") else f"{self.api_url}{path}"
         if params:
@@ -164,7 +165,7 @@ class GitHub:
                 error = GitHubError(0, str(getattr(exc, "reason", exc)))
             if not error.transient:
                 raise error
-            if error.reset is not None:
+            if error.reset is not None and (error.rate_limited or waits != ()):
                 delay = (error.reset - _now()).total_seconds()
                 if waited or delay > NEAR:
                     raise error
@@ -178,6 +179,36 @@ class GitHub:
             if wait is None:
                 raise error
             time.sleep(wait)
+
+    def _create(self, path, data, look, same):
+        """POST what must not be made twice. GitHub may make it and still answer with a server
+        error or a dropped connection. After such a lost answer, `look(since)` lists what may be
+        it, before each further try and before an error is raised: the first that a bot made
+        since the first try and that `same` accepts is the one. What a person made never is,
+        since that person could change the text that an agent then works on."""
+        since = (_now() - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        lost = False
+        for wait in (*self.waits, None):
+            try:
+                return self.request("POST", path, data, waits=())
+            except GitHubError as exc:
+                # A reset that `request` waited for or found too far is not waited for again.
+                again = exc.transient and exc.reset is None and wait is not None
+                if again:
+                    time.sleep(wait)
+                # A rate-limited POST was not carried out.
+                lost = lost or (exc.transient and not exc.rate_limited)
+                if lost:
+                    for item in look(since):
+                        if (
+                            (item.get("user") or {}).get("type") == "Bot"
+                            and item.get("created_at", "") >= since
+                            and same(item)
+                        ):
+                            return item
+                if not again:
+                    raise
+        raise AssertionError("unreachable")
 
     def paginate(self, path, params=None, limit=None, key=None):
         """The whole list, or with `limit` its first entries. A page that GitHub refuses raises,
@@ -328,7 +359,15 @@ class GitHub:
         data = {"title": title, "body": body, "labels": list(labels)}
         if milestone is not None:
             data["milestone"] = milestone
-        return self.request("POST", f"{self._repo}/issues", data)
+        path = f"{self._repo}/issues"
+        return self._create(
+            path,
+            data,
+            lambda since: self.request(
+                "GET", path, params={"state": "all", "since": since, "per_page": 100}
+            ),
+            lambda issue: (issue.get("title"), issue.get("body")) == (title, body),
+        )
 
     def close_issue(self, number):
         data = {"state": "closed", "state_reason": "completed"}
@@ -372,28 +411,15 @@ class GitHub:
         return self.request("PATCH", f"{self._repo}/issues/{number}", data)
 
     def comment(self, number, body):
-        """Post a comment. GitHub may post it and still answer with a server error or a
-        dropped connection, so before each further try the comments since the first are read,
-        and one with the same text is the one."""
+        """Post a comment, once (see `_create`)."""
         path = f"{self._repo}/issues/{number}/comments"
-        since = (datetime.now(UTC) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        for wait in (*self.waits, None):
-            try:
-                return self.request("POST", path, {"body": body}, waits=())
-            except GitHubError as exc:
-                # A reset that `request` waited for or found too far is not waited for again.
-                # A rate-limited POST was not carried out, so no comment is posted twice.
-                if not exc.transient or exc.reset is not None or wait is None:
-                    raise
-            time.sleep(wait)
-            try:
-                found = self.request("GET", path, params={"since": since, "per_page": 100})
-            except GitHubError:
-                found = []
-            posted = [c for c in found or [] if c.get("body") == body]
-            if posted:
-                return posted[-1]
-        raise AssertionError("unreachable")
+        return self._create(
+            path,
+            {"body": body},
+            # GitHub lists the oldest first, and of two with this text the newer one is it.
+            lambda since: self.request("GET", path, params={"since": since, "per_page": 100})[::-1],
+            lambda comment: comment.get("body") == body,
+        )
 
     def update_comment(self, comment_id, body):
         return self.request("PATCH", f"{self._repo}/issues/comments/{comment_id}", {"body": body})
@@ -447,10 +473,12 @@ class GitHub:
         return self.paginate(f"{self._repo}/pulls/{number}/commits", limit=250)
 
     def create_pull(self, title, head, base, body):
-        return self.request(
-            "POST",
+        # GitHub allows one open pull request for a head and a base, so these two name it.
+        return self._create(
             f"{self._repo}/pulls",
             {"title": title, "head": head, "base": base, "body": body},
+            lambda since: self.open_pulls(head),
+            lambda pull: pull["base"]["ref"] == base,
         )
 
     def reviews(self, number):

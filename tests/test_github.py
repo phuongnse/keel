@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import unittest
+from datetime import UTC, datetime
 from unittest import mock
 from urllib.error import HTTPError
 
@@ -15,6 +16,12 @@ BOT = {"login": "keel-agent[bot]", "type": "Bot"}
 
 def _failure(status, headers=None):
     return HTTPError("https://x", status, "no", headers or {}, io.BytesIO(b"no"))
+
+
+def _made(**fields):
+    """What a bot made just now, as GitHub lists it."""
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"user": BOT, "created_at": now, **fields}
 
 
 class GitHubTests(unittest.TestCase):
@@ -54,10 +61,62 @@ class GitHubTests(unittest.TestCase):
             self.gh.issue(1)
         self.assertTrue(caught.exception.rate_limited)
 
-    def test_a_comment_whose_answer_was_lost_is_not_posted_twice(self):
-        self.answers = [_failure(502), [{"id": 7, "body": "hi"}]]
-        self.assertEqual(self.gh.comment(1, "hi")["id"], 7)
-        self.assertEqual([method for method, _ in self.sent], ["POST", "GET"])
+    def methods(self):
+        return [method for method, _ in self.sent]
+
+    def test_what_was_made_although_its_answer_was_lost_is_not_made_twice(self):
+        for name, create, made in (
+            ("comment", lambda: self.gh.comment(1, "hi"), _made(number=7, body="hi")),
+            ("issue", lambda: self.gh.create_issue("T", "B"), _made(number=7, title="T", body="B")),
+            (
+                "pull request",
+                lambda: self.gh.create_pull("T", "keel/1", "main", "B"),
+                _made(number=7, base={"ref": "main"}),
+            ),
+        ):
+            with self.subTest(name):
+                self.sent.clear()
+                self.answers = [_failure(502), [made]]
+                self.assertEqual(create()["number"], 7)
+                self.assertEqual(self.methods(), ["POST", "GET"])
+
+    def test_a_refusal_after_a_lost_answer_finds_what_was_made(self):
+        # The list may not show it yet, so GitHub refuses the second try.
+        pull = _made(number=7, base={"ref": "main"})
+        self.answers = [_failure(502), [], _failure(422), [pull]]
+        self.assertEqual(self.gh.create_pull("T", "keel/1", "main", "B"), pull)
+        self.assertEqual(self.methods(), ["POST", "GET", "POST", "GET"])
+
+    def test_the_last_lost_answer_is_looked_into_too(self):
+        lost = [_failure(502), []]
+        self.answers = [*lost, *lost, _failure(502), [_made(number=7, body="hi")]]
+        self.assertEqual(self.gh.comment(1, "hi")["number"], 7)
+        self.assertEqual(self.methods(), ["POST", "GET"] * 3)
+
+    def test_a_server_error_that_names_a_time_is_looked_into_before_anything_is_sent(self):
+        self.answers = [_failure(503, {"retry-after": "1"}), [_made(number=7, body="hi")]]
+        self.assertEqual(self.gh.comment(1, "hi")["number"], 7)
+        self.assertEqual(self.methods(), ["POST", "GET"])
+
+    def test_only_what_a_bot_made_just_now_is_taken_for_it(self):
+        same = _made(number=7, title="T", body="B")
+        person = {**same, "user": {"login": "eve", "type": "User"}}
+        old = {**same, "created_at": "2020-01-01T00:00:00Z"}
+        self.answers = [_failure(502), [person, old], {"number": 8}]
+        self.assertEqual(self.gh.create_issue("T", "B"), {"number": 8})
+        self.assertEqual(self.methods(), ["POST", "GET", "POST"])
+
+    def test_nothing_is_sent_again_unless_github_says_what_is_there(self):
+        self.answers = [_failure(502), _failure(403)]
+        with self.assertRaisesRegex(GitHubError, "403"):
+            self.gh.create_issue("T", "B")
+        self.assertEqual(self.methods(), ["POST", "GET"])
+
+    def test_a_refusal_at_the_first_try_is_the_answer(self):
+        self.answers = [_failure(422)]
+        with self.assertRaisesRegex(GitHubError, "422"):
+            self.gh.create_pull("T", "keel/1", "main", "B")
+        self.assertEqual(self.methods(), ["POST"])
 
     def test_a_list_that_github_wraps_is_read_over_all_pages(self):
         first = [{"name": f"S{number}"} for number in range(100)]
