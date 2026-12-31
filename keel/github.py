@@ -7,6 +7,7 @@ import os
 import sys
 import time
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -46,6 +47,13 @@ def _reset(headers, now):
     except (OverflowError, OSError, ValueError, AttributeError):
         pass
     return None
+
+
+def _delay(reset):
+    """The seconds to wait for `reset`, or None for one farther away than `NEAR`."""
+    delay = (reset - _now()).total_seconds()
+    # GitHub gives the reset in whole seconds and clocks differ a little.
+    return None if delay > NEAR else max(0.0, delay) + 1
 
 
 # Who edited each of some comments: `nodes` answers in the order of `ids`, null for an id that
@@ -160,18 +168,18 @@ class GitHub:
                     exc.read().decode(errors="replace")[:500],
                     reset=_reset(exc.headers, _now()),
                 )
-            except (URLError, TimeoutError, ConnectionError) as exc:
-                # A read that timed out or a connection that dropped, like a network error.
+            except (URLError, TimeoutError, ConnectionError, HTTPException) as exc:
+                # A read that timed out, a connection that dropped or an answer that broke
+                # off, like a network error.
                 error = GitHubError(0, str(getattr(exc, "reason", exc)))
             if not error.transient:
                 raise error
             if error.reset is not None and (error.rate_limited or waits != ()):
-                delay = (error.reset - _now()).total_seconds()
-                if waited or delay > NEAR:
+                delay = _delay(error.reset)
+                if waited or delay is None:
                     raise error
                 waited = True
-                # GitHub gives the reset in whole seconds and clocks differ a little.
-                time.sleep(max(0.0, delay) + 1)
+                time.sleep(delay)
                 continue
             if waited:
                 raise error
@@ -192,10 +200,13 @@ class GitHub:
             try:
                 return self.request("POST", path, data, waits=())
             except GitHubError as exc:
-                # A reset that `request` waited for or found too far is not waited for again.
-                again = exc.transient and exc.reset is None and wait is not None
-                if again:
-                    time.sleep(wait)
+                pause = wait if exc.transient else None
+                if pause is not None and exc.reset is not None:
+                    # `request` has waited for a rate limit's reset, or found it too far. A
+                    # server error's is waited for here, so that the look comes before the POST.
+                    pause = None if exc.rate_limited else _delay(exc.reset)
+                if pause is not None:
+                    time.sleep(pause)
                 # A rate-limited POST was not carried out.
                 lost = lost or (exc.transient and not exc.rate_limited)
                 if lost:
@@ -206,7 +217,7 @@ class GitHub:
                             and same(item)
                         ):
                             return item
-                if not again:
+                if pause is None:
                     raise
         raise AssertionError("unreachable")
 

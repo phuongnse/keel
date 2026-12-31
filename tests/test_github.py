@@ -6,6 +6,7 @@ import io
 import json
 import unittest
 from datetime import UTC, datetime
+from http.client import IncompleteRead
 from unittest import mock
 from urllib.error import HTTPError
 
@@ -95,6 +96,25 @@ class GitHubTests(unittest.TestCase):
 
     def test_a_server_error_that_names_a_time_is_looked_into_before_anything_is_sent(self):
         self.answers = [_failure(503, {"retry-after": "1"}), [_made(number=7, body="hi")]]
+        self.assertEqual(self.gh.comment(1, "hi")["number"], 7)
+        self.assertEqual(self.methods(), ["POST", "GET"])
+
+    def test_a_named_time_is_waited_for_before_it_is_sent_again(self):
+        self.answers = [_failure(503, {"retry-after": "30"}), [], {"number": 8}]
+        self.assertEqual(self.gh.comment(1, "hi"), {"number": 8})
+        self.assertEqual(self.methods(), ["POST", "GET", "POST"])
+        self.assertEqual(len(self.slept), 1)
+        self.assertAlmostEqual(self.slept[0], 31, delta=2)
+
+    def test_a_far_named_time_is_not_waited_for(self):
+        self.answers = [_failure(503, {"retry-after": "3000"}), []]
+        with self.assertRaisesRegex(GitHubError, "503"):
+            self.gh.comment(1, "hi")
+        self.assertEqual(self.methods(), ["POST", "GET"])
+        self.assertEqual(self.slept, [])
+
+    def test_an_answer_that_breaks_off_is_a_lost_one(self):
+        self.answers = [IncompleteRead(b"{"), [_made(number=7, body="hi")]]
         self.assertEqual(self.gh.comment(1, "hi")["number"], 7)
         self.assertEqual(self.methods(), ["POST", "GET"])
 
